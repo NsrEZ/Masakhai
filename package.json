@@ -18,6 +18,7 @@
     "@readyplayerme/react-avatar-creator": "^0.5.0",
     "@types/three": "^0.168.0",
     "antd": "^5.22.7",
+    "kalidokit": "^1.1.5",
     "next": "^14.2.22",
     "react": "^18",
     "react-dom": "^18",

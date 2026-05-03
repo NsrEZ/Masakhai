@@ -126,11 +126,11 @@ export default function Avatar({ avatarUrl, userFace, userBody, userLHand, userR
     }
 
     if (userLHand) {
-        animateHand(nodes.RightHand, userLHand, 'Right')
+        animateHand(nodes.RightHand, nodes.RightForeArm, userLHand, 'Right')
     }
 
     if (userRHand) {
-        animateHand(nodes.LeftHand, userRHand, 'Left')
+        animateHand(nodes.LeftHand, nodes.LeftForeArm, userRHand, 'Left')
     }
 
     return (

@@ -35,6 +35,14 @@ const rotWorld = new Quaternion(), rotLocal = new Quaternion()
 const userLimbWorld = new Vector3(), userLimbLocal = new Vector3()
 const avatarLimbLocal = new Vector3(0, 1, 0)
 
+// smoothed twist quats — persist across frames so slerp can blend into them
+const lSmoothedTwist = new Quaternion()
+const rSmoothedTwist = new Quaternion()
+
+// stable palm knuckle landmark indices (base of index and pinky knuckles)
+const PALM_INDEX_BASE = 5
+const PALM_PINKY_BASE = 17
+
 
 export function animateFace(meshes, blendshapes) {
     for (const blendshape of blendshapes) {
@@ -145,15 +153,15 @@ export function animateBody(bodyBones, legBones, landmarks, legsVisible, trackLe
 }
 
 
-export function animateHand(bone, landmarks, handedness) {
+export function animateHand(wristBone, forearmBone, landmarks, handedness) {
     // cache landmarks
     landmarks.forEach((landmark, lmIdx) => {
         handLms[lmIdx].set(-landmark.x, -landmark.y, -landmark.z)
     })
 
-    applyWristTwist(bone, handedness)
+    applyForearmTwist(wristBone, forearmBone, handedness)
 
-    solveHand(bone, handedness)
+    solveHand(wristBone, handedness)
 }
 
 
@@ -232,50 +240,59 @@ function solveRotation(avatarBone, parentLm, childLm, smoothing, isHip=false, zA
 }
 
 
-function applyWristTwist(avatarWristBone, handedness) {
-    // 1. Force world matrix update from animateBody
+function applyForearmTwist(avatarWristBone, avatarForearmBone, handedness) {
+    // Use stable palm-base landmarks (knuckle roots) instead of fingertips
+    // This avoids jitter when fingers curl/extend during gestures
+    const palmIndexBase = handLms[PALM_INDEX_BASE]
+    const palmPinkyBase = handLms[PALM_PINKY_BASE]
+    const palmMiddleBase = handLms[MIDDLE] // landmark 9, base of middle knuckle
+
+    // 1. Force world matrix update so we read post-animateBody state
     avatarWristBone.updateMatrixWorld(true)
 
-    // 2. Get current world orientation
     const currentQuat = new Quaternion()
     avatarWristBone.getWorldQuaternion(currentQuat)
 
-    // Find where the bone's local Y and Z axes currently point in world space
-    // Local Y is the pointing direction down the bone (to the knuckles)
+    // Bone's current local Y (pointing toward knuckles) and Z (palm normal) in world space
     const boneY = new Vector3(0, 1, 0).applyQuaternion(currentQuat).normalize()
-    // Local Z typically points towards the palm or back of the hand on most humanoid rigs
     const boneZ = new Vector3(0, 0, 1).applyQuaternion(currentQuat).normalize()
 
-    // 3. Find the TARGET world orientation of the hand's normal from MediaPipe
-    const targetY = handLms[MIDDLE].clone().sub(handLms[WRIST]).normalize()
+    // 2. Build target palm frame from stable knuckle-base landmarks
+    const targetY = palmMiddleBase.clone().sub(handLms[WRIST]).normalize()
     const targetX = new Vector3()
-    
-    // X axis (sideways across the knuckles)
-    if (handedness == 'Right') {
-        targetX.copy(handLms[INDEX].clone().sub(handLms[PINKY])).normalize()
+    if (handedness === 'Right') {
+        targetX.copy(palmIndexBase.clone().sub(palmPinkyBase)).normalize()
     } else {
-        targetX.copy(handLms[PINKY].clone().sub(handLms[INDEX])).normalize()
+        targetX.copy(palmPinkyBase.clone().sub(palmIndexBase)).normalize()
     }
-    
-    // Z axis (the palm normal)
-    const targetZ = targetX.cross(targetY).normalize()
+    // Palm normal (Z)
+    const targetZ = targetX.clone().cross(targetY).normalize()
 
-    // 4. Project both the Bone's Z axis and Target's Z axis onto the twist plane
-    // The twist plane is perpendicular to Bone Y (the pointing direction)
-    const projBoneZ = boneZ.clone().projectOnPlane(boneY).normalize()
+    // 3. Project both Z axes onto the twist plane (perpendicular to boneY)
+    const projBoneZ   = boneZ.clone().projectOnPlane(boneY).normalize()
     const projTargetZ = targetZ.clone().projectOnPlane(boneY).normalize()
 
-    // 5. Calculate twist angle and apply
-    if (projBoneZ.lengthSq() > 0.01 && projTargetZ.lengthSq() > 0.01) {
-        // Find signed twist angle around the Bone Y axis
-        const perpX = boneY.clone().cross(projBoneZ).normalize()
-        const twistAngle = Math.atan2(projTargetZ.dot(perpX), projTargetZ.dot(projBoneZ))
-        
-        // Multiply a local rotation restricted to the Y axis!
-        // This only twists the wrist and preserves the pointing direction from animateBody
-        const twistQuat = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), twistAngle * 0.8)
-        avatarWristBone.quaternion.multiply(twistQuat)
-    }
+    if (projBoneZ.lengthSq() < 0.01 || projTargetZ.lengthSq() < 0.01) return
+
+    // 4. Compute signed twist angle around boneY
+    const perpX = boneY.clone().cross(projBoneZ).normalize()
+    const rawTwistAngle = Math.atan2(projTargetZ.dot(perpX), projTargetZ.dot(projBoneZ))
+
+    // 5. Build target twist quat (local Y-axis rotation)
+    const targetTwistQuat = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), rawTwistAngle)
+
+    // 6. Smooth the twist so gestures (thumbs-up etc.) don't spike
+    const smoothedTwist = handedness === 'Right' ? rSmoothedTwist : lSmoothedTwist
+    smoothedTwist.slerp(targetTwistQuat, 0.15)   // low alpha = very stable
+
+    // 7. Split: forearm takes 60%, wrist takes 40%
+    // Use slerp(identity, smoothed, t) to fractionate the rotation
+    const identity = new Quaternion()
+    const forearmTwist = identity.clone().slerp(smoothedTwist, 0.6)
+    const wristTwist   = new Quaternion().slerp(smoothedTwist, 0.4)
+
+    avatarForearmBone.quaternion.multiply(forearmTwist)
+    avatarWristBone.quaternion.multiply(wristTwist)
 }
 
 
