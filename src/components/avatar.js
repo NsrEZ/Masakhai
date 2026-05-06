@@ -22,14 +22,12 @@ const defaultLHandQuats = []
 const defaultRHandQuats = []
 const defaultLegQuats = []
 
-
 function getHandBones(bone, handBones) {
     for (const child of bone.children) {
         handBones.push(child)
         getHandBones(child, handBones)
     }
 }
-
 
 function getDefaultHandQuats(bone, defaultHandQuats) {
     for (const child of bone.children) {
@@ -38,35 +36,37 @@ function getDefaultHandQuats(bone, defaultHandQuats) {
     }
 }
 
-
 export function resetFace() {
     resetBlendshapes(meshes)
     resetRotations(headBones, defaultHeadQuats)
 }
 
-
 export function resetBody() {
     resetRotations(bodyBones, defaultBodyQuats)
 }
 
-
 export function resetLegs() {
     resetRotations(legBones, defaultLegQuats)
 }
-
 
 export function resetHands() {
     resetRotations(lHandBones, defaultLHandQuats)
     resetRotations(rHandBones, defaultRHandQuats)
 }
 
-
 export default function Avatar({ avatarUrl, userFace, userBody, userLHand, userRHand, legsVisible, trackLegs }) {
     const { nodes, _ } = useGLTF(avatarUrl)
 
     useEffect(() => {
-        // store bones and meshes
-        meshes = [nodes.EyeLeft, nodes.EyeRight, nodes.Wolf3D_Head, nodes.Wolf3D_Teeth]
+        // 🔥 BUG FIX: Dynamically find ALL meshes that have facial expressions
+        meshes = []
+        nodes.Scene.traverse((child) => {
+            if (child.isMesh && child.morphTargetDictionary) {
+                meshes.push(child)
+            }
+        })
+
+        // store bones
         headBones = [nodes.Head, nodes.Neck, nodes.Spine2]
         bodyBones = [
             nodes.Spine, nodes.Spine1, 
@@ -77,12 +77,12 @@ export default function Avatar({ avatarUrl, userFace, userBody, userLHand, userR
             nodes.RightUpLeg, nodes.RightLeg, nodes.RightFoot,
             nodes.LeftUpLeg, nodes.LeftLeg, nodes.LeftFoot
         ]
-        lHandBones = [], rHandBones = []
+        lHandBones = []
+        rHandBones = []
         getHandBones(nodes.LeftHand, lHandBones)
         getHandBones(nodes.RightHand, rHandBones)
     }, [nodes])
     
-    // store default rotations
     if (defaultHeadQuats.length == 0) {
         for (const bone of headBones) {
             defaultHeadQuats.push(bone.quaternion.clone())
@@ -109,8 +109,6 @@ export default function Avatar({ avatarUrl, userFace, userBody, userLHand, userR
         }
     }
 
-    // set rotations based on tracking result, or reset to default
-    // TODO: don't reset to default every render
     if (userFace) {
         if (userFace.faceBlendshapes && userFace.faceBlendshapes.length > 0) {
             animateFace(meshes, userFace.faceBlendshapes[0].categories)

@@ -22,21 +22,16 @@ export const FULLBODY_LOOKAT = [0, 1, 1.5, 0, 1, 0]
 export const HALFBODY_LOOKAT = [0, 1.5, 1, 0, 1.5, 0]
 export const HEADONLY_LOOKAT = [0, 1.8, 0.3, 0, 1.7, 0]
 
-// min landmark visibility to be used for tracking
 export const LM_VIS_THRESH = 0.5
 
-// number of frames to average (smooths landmarks)
-// lower = more responsive, higher = smoother
-export const BODY_SMOOTHING_FRAMES = 8
-export const HAND_SMOOTHING_FRAMES = 8
+// 🔥 LAG FIX: Reduced to 1 so the data passes through instantly!
+export const BODY_SMOOTHING_FRAMES = 1
+export const HAND_SMOOTHING_FRAMES = 1
 
-// spherical interpolation factor (smooths rotations)
-// lower = smoother, higher = more responsive
 export const HEAD_SMOOTHING = 0.75
 export const BODY_SMOOTHING = 0.5
 export const HAND_SMOOTHING = 0.95
 
-// landmark indices
 export const lSHOULDER = 11
 export const rSHOULDER = 12
 export const lELBOW = 13

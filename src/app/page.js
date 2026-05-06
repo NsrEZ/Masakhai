@@ -99,7 +99,7 @@ function processFrame(frame, drawingUtils, setFaceLandmarks, setBodyLandmarks, s
 
 export default function Home() {
     const [avatarUrl, setAvatarUrl] = useState(
-        'model1.glb'
+        'rehan.glb'
     )
     const [faceLandmarks, setFaceLandmarks] = useState(null)
     const [bodyLandmarks, setBodyLandmarks] = useState(null)
